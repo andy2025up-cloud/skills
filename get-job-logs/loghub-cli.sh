@@ -129,8 +129,15 @@ fire() {
     -D "$tmp_headers"
     -o "$tmp_body"
   )
+  # Use --data-binary @<tmpfile> via stdin tempfile so this works on old curl
+  # (<7.43, where --data-raw doesn't exist — e.g. CentOS 7 ships curl 7.29.0).
+  # Both --data-raw "$body" and --data-binary "@$tmp_body_in" send the bytes
+  # exactly as-is without @-prefix interpretation, so behavior is identical.
+  local tmp_body_in; tmp_body_in=$(mktemp)
+  trap 'rm -f "$tmp_body" "$tmp_status" "$tmp_headers" "$tmp_body_in"' RETURN
   if [[ "$method" == "POST" ]]; then
-    curl_args+=(-X POST -H "Content-Type: application/json" --data-raw "$body")
+    printf '%s' "$body" > "$tmp_body_in"
+    curl_args+=(-X POST -H "Content-Type: application/json" --data-binary "@$tmp_body_in")
   fi
 
   if ! curl "${curl_args[@]}" "$url" > "$tmp_status"; then
