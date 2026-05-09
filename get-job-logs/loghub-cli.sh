@@ -34,6 +34,11 @@
 #   ./loghub-cli.sh --url URL --caller C --secret S flowlog \
 #     --exec-id 89522291 --flow-id 5045
 #
+# Submit by exec_id + flow_id + job_id (no start/end time needed):
+#
+#   ./loghub-cli.sh --url URL --caller C --secret S submit-by-exec \
+#     --exec-id 89994284 --flow-id 7416 --job-id 100023677
+#
 # Exit codes — scripts can branch on these to decide retry policy:
 #   0   success
 #   1   generic / network / malformed input
@@ -50,7 +55,7 @@ set -euo pipefail
 usage() {
   sed -n '/^# Usage:/,/^# Exit codes:/p' "$0" | sed 's/^# \?//'
   echo
-  echo "subcommands: submit | download | flowlog | help"
+  echo "subcommands: submit | submit-by-exec | download | flowlog | help"
   exit 1
 }
 
@@ -76,7 +81,7 @@ while [[ $# -gt 0 ]]; do
     --caller)  LOGHUB_CALLER="$2";           shift 2 ;;
     --secret)  LOGHUB_SECRET="$2";           shift 2 ;;
     --timeout) LOGHUB_TIMEOUT_SECONDS="$2";  shift 2 ;;
-    submit|download|flowlog|help|-h|--help) break ;;
+    submit|submit-by-exec|download|flowlog|help|-h|--help) break ;;
     *) echo "ERROR: unknown global option: $1" >&2; usage ;;
   esac
 done
@@ -253,14 +258,37 @@ cmd_flowlog() {
   exit "$(status_to_exit "$LAST_STATUS")"
 }
 
+# ---------------------------------------------------------- submit-by-exec --
+
+cmd_submit_by_exec() {
+  local exec_id="" flow_id="" job_id="" out=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --exec-id) exec_id="$2"; shift 2 ;;
+      --flow-id) flow_id="$2"; shift 2 ;;
+      --job-id)  job_id="$2";  shift 2 ;;
+      -o|--out)  out="$2";     shift 2 ;;
+      -h|--help) usage ;;
+      *) echo "ERROR: unknown arg: $1" >&2; usage ;;
+    esac
+  done
+  if [[ -z "$exec_id" || -z "$flow_id" || -z "$job_id" ]]; then
+    echo "submit-by-exec needs: --exec-id N --flow-id N --job-id N [-o out.zip]" >&2
+    usage
+  fi
+  fire GET "/api/workflow-logs/submit-by-exec?exec_id=${exec_id}&flow_id=${flow_id}&job_id=${job_id}" "" "$out"
+  exit "$(status_to_exit "$LAST_STATUS")"
+}
+
 # ---------------------------------------------------------- dispatch -------
 
 [[ $# -lt 1 ]] && usage
 cmd="$1"; shift || true
 case "$cmd" in
-  submit)          cmd_submit   "$@" ;;
-  download)        cmd_download "$@" ;;
-  flowlog)         cmd_flowlog  "$@" ;;
+  submit)          cmd_submit         "$@" ;;
+  submit-by-exec)  cmd_submit_by_exec "$@" ;;
+  download)        cmd_download       "$@" ;;
+  flowlog)         cmd_flowlog        "$@" ;;
   -h|--help|help)  usage ;;
   *) echo "ERROR: unknown subcommand: $cmd" >&2; usage ;;
 esac
